@@ -258,6 +258,12 @@ extension PiPNumberController: AVPictureInPictureControllerDelegate {
             self.stopFrameTimer()
         }
     }
+    func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        didTransitionToRenderSize newRenderSize: CMVideoDimensions
+    ) {
+        // Không cần xử lý gì trong bản thử nghiệm này.
+    }
 }
 
 extension PiPNumberController: AVPictureInPictureSampleBufferPlaybackDelegate {
