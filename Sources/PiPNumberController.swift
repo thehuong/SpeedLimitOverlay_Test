@@ -1,0 +1,297 @@
+import Foundation
+import AVKit
+import AVFoundation
+import CoreMedia
+import CoreVideo
+import CoreGraphics
+import UIKit
+
+final class PiPNumberController: NSObject, ObservableObject {
+    @Published private(set) var isPictureInPictureActive = false
+    @Published private(set) var statusMessage = "Đang kiểm tra khả năng PiP…"
+
+    let displayLayer = AVSampleBufferDisplayLayer()
+
+    private var pipController: AVPictureInPictureController?
+    private var timer: DispatchSourceTimer?
+    private var formatDescription: CMVideoFormatDescription?
+    private var frameNumber: Int64 = 0
+    private let width = 640
+    private let height = 360
+
+    var isPictureInPictureSupported: Bool {
+        AVPictureInPictureController.isPictureInPictureSupported()
+    }
+
+    func prepare() {
+        guard isPictureInPictureSupported else {
+            statusMessage = "Thiết bị hoặc iOS hiện tại không hỗ trợ PiP."
+            return
+        }
+
+        displayLayer.videoGravity = .resizeAspect
+        displayLayer.backgroundColor = UIColor.black.cgColor
+
+        let source = AVPictureInPictureController.ContentSource(
+            sampleBufferDisplayLayer: displayLayer,
+            playbackDelegate: self
+        )
+        pipController = AVPictureInPictureController(contentSource: source)
+        pipController?.delegate = self
+        pipController?.canStartPictureInPictureAutomaticallyFromInline = false
+
+        statusMessage = "Sẵn sàng. Nhấn nút để yêu cầu iOS mở PiP."
+    }
+
+    func startPictureInPicture() {
+        guard isPictureInPictureSupported else {
+            statusMessage = "Thiết bị không hỗ trợ PiP."
+            return
+        }
+
+        if pipController == nil {
+            prepare()
+        }
+        guard let controller = pipController else { return }
+
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            statusMessage = "Không bật được phiên phát: \(error.localizedDescription)"
+            return
+        }
+
+        enqueueFrame()
+        startFrameTimer()
+        statusMessage = "Đang chuẩn bị cửa sổ PiP…"
+
+        // Wait briefly for the first sample buffer to reach the display layer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self = self, let controller = self.pipController else { return }
+            if controller.isPictureInPicturePossible {
+                controller.startPictureInPicture()
+                self.statusMessage = "Đang yêu cầu iOS mở PiP…"
+            } else {
+                self.statusMessage = "iOS chưa báo PiP sẵn sàng. Hãy thử lại; nếu vẫn vậy, ghi lại thông báo này."
+                self.stopFrameTimer()
+            }
+        }
+    }
+
+    private func startFrameTimer() {
+        stopFrameTimer()
+        let newTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        newTimer.schedule(deadline: .now() + 0.2, repeating: 1.0)
+        newTimer.setEventHandler { [weak self] in self?.enqueueFrame() }
+        timer = newTimer
+        newTimer.resume()
+    }
+
+    private func stopFrameTimer() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private func enqueueFrame() {
+        guard let pixelBuffer = makePixelBuffer() else { return }
+
+        if formatDescription == nil {
+            CMVideoFormatDescriptionCreateForImageBuffer(
+                allocator: kCFAllocatorDefault,
+                imageBuffer: pixelBuffer,
+                formatDescriptionOut: &formatDescription
+            )
+        }
+        guard let format = formatDescription else { return }
+
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: 1),
+            presentationTimeStamp: CMTime(value: frameNumber, timescale: 1),
+            decodeTimeStamp: .invalid
+        )
+
+        var sampleBuffer: CMSampleBuffer?
+        let result = CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: pixelBuffer,
+            formatDescription: format,
+            sampleTiming: &timing,
+            sampleBufferOut: &sampleBuffer
+        )
+        guard result == noErr, let sampleBuffer = sampleBuffer else { return }
+
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(
+            sampleBuffer, createIfNecessary: true
+        ) as? NSMutableArray,
+           let attachment = attachments.firstObject as? NSMutableDictionary {
+            attachment[kCMSampleAttachmentKey_DisplayImmediately] = true
+        }
+
+        if displayLayer.status == .failed {
+            displayLayer.flush()
+        }
+        displayLayer.enqueue(sampleBuffer)
+        frameNumber += 1
+    }
+
+    private func makePixelBuffer() -> CVPixelBuffer? {
+        let attributes: [CFString: Any] = [
+            kCVPixelBufferCGImageCompatibilityKey: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32ARGB,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
+        ]
+
+        var pixelBuffer: CVPixelBuffer?
+        guard CVPixelBufferCreate(
+            kCFAllocatorDefault,
+            width,
+            height,
+            kCVPixelFormatType_32ARGB,
+            attributes as CFDictionary,
+            &pixelBuffer
+        ) == kCVReturnSuccess, let buffer = pixelBuffer else {
+            return nil
+        }
+
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+
+        guard let baseAddress = CVPixelBufferGetBaseAddress(buffer),
+              let context = CGContext(
+                data: baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+              ) else {
+            return nil
+        }
+
+        context.setFillColor(UIColor(red: 0.055, green: 0.09, blue: 0.13, alpha: 1).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        drawCentered(
+            "TỐC ĐỘ TỐI ĐA" as NSString,
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 34, weight: .bold),
+                .foregroundColor: UIColor.white
+            ],
+            y: 42,
+            in: context
+        )
+
+        drawCentered(
+            "50" as NSString,
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 150, weight: .heavy),
+                .foregroundColor: UIColor.systemGreen
+            ],
+            y: 94,
+            in: context
+        )
+
+        drawCentered(
+            "km/h" as NSString,
+            attributes: [
+                .font: UIFont.systemFont(ofSize: 38, weight: .semibold),
+                .foregroundColor: UIColor.white
+            ],
+            y: 265,
+            in: context
+        )
+
+        return buffer
+    }
+
+    private func drawCentered(
+        _ text: NSString,
+        attributes: [NSAttributedString.Key: Any],
+        y: CGFloat,
+        in context: CGContext
+    ) {
+        let size = text.size(withAttributes: attributes)
+        let rect = CGRect(
+            x: (CGFloat(width) - size.width) / 2,
+            y: y,
+            width: size.width,
+            height: size.height
+        )
+        UIGraphicsPushContext(context)
+        text.draw(in: rect, withAttributes: attributes)
+        UIGraphicsPopContext()
+    }
+}
+
+extension PiPNumberController: AVPictureInPictureControllerDelegate {
+    func pictureInPictureControllerDidStartPictureInPicture(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) {
+        DispatchQueue.main.async {
+            self.isPictureInPictureActive = true
+            self.statusMessage = "PiP đang hoạt động. Hãy mở Google Maps để kiểm tra."
+        }
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) {
+        DispatchQueue.main.async {
+            self.isPictureInPictureActive = false
+            self.statusMessage = "PiP đã đóng."
+            self.stopFrameTimer()
+            try? AVAudioSession.sharedInstance().setActive(false)
+        }
+    }
+
+    func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        failedToStartPictureInPictureWithError error: Error
+    ) {
+        DispatchQueue.main.async {
+            self.statusMessage = "Không mở được PiP: \(error.localizedDescription)"
+            self.stopFrameTimer()
+        }
+    }
+}
+
+extension PiPNumberController: AVPictureInPictureSampleBufferPlaybackDelegate {
+    func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        setPlaying playing: Bool
+    ) {
+        if playing {
+            startFrameTimer()
+        } else {
+            stopFrameTimer()
+        }
+    }
+
+    func pictureInPictureControllerIsPlaybackPaused(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> Bool {
+        return timer == nil
+    }
+
+    func pictureInPictureControllerTimeRangeForPlayback(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> CMTimeRange {
+        return CMTimeRange(
+            start: .zero,
+            duration: CMTime(value: 10_000_000, timescale: 1)
+        )
+    }
+
+    func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        skipByInterval interval: CMTime,
+        completion: @escaping () -> Void
+    ) {
+        completion()
+    }
+}

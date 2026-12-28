@@ -1,0 +1,78 @@
+import SwiftUI
+import AVKit
+
+struct ContentView: View {
+    @EnvironmentObject private var pip: PiPNumberController
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("SPEEDLIMIT VN")
+                .font(.system(size: 25, weight: .bold, design: .rounded))
+
+            Text("THỬ NGHIỆM CỬA SỔ PiP")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+
+            SampleBufferPreview(displayLayer: pip.displayLayer)
+                .frame(height: 170)
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+
+            Button {
+                pip.startPictureInPicture()
+            } label: {
+                Label("BẬT CỬA SỔ NỔI 50 km/h", systemImage: "pip")
+                    .font(.system(size: 16, weight: .bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(Color.green, in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(.black)
+            }
+            .disabled(!pip.isPictureInPictureSupported || pip.isPictureInPictureActive)
+
+            Text(pip.statusMessage)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(minHeight: 38)
+
+            VStack(alignment: .leading, spacing: 9) {
+                Text("CÁCH THỬ")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                Text("1. Nhấn nút BẬT CỬA SỔ NỔI.")
+                Text("2. Chờ cửa sổ PiP xuất hiện.")
+                Text("3. Mở Google Maps.")
+                Text("4. Kiểm tra số 50 có còn hiển thị phía trên Google Maps không.")
+            }
+            .font(.system(size: 14))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+
+            Text("Lưu ý: thử nghiệm này dùng khung PiP hình chữ nhật có nền tối, không phải bong bóng trong suốt giống VIETMAP OMNI.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .multilineTextAlignment(.center)
+
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .onAppear { pip.prepare() }
+    }
+}
+
+struct SampleBufferPreview: UIViewRepresentable {
+    let displayLayer: AVSampleBufferDisplayLayer
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .black
+        displayLayer.videoGravity = .resizeAspect
+        view.layer.addSublayer(displayLayer)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        displayLayer.frame = uiView.bounds
+    }
+}
