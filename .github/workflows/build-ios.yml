@@ -36,6 +36,23 @@ jobs:
             CODE_SIGNING_IDENTITY="" \
             build
 
+      - name: Fix CFBundleExecutable in Info.plist
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/SpeedLimitOverlay.app"
+          INFO_PLIST="$APP_PATH/Info.plist"
+          EXECUTABLE="$APP_PATH/SpeedLimitOverlay"
+
+          test -f "$INFO_PLIST"
+          test -f "$EXECUTABLE"
+
+          if /usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$INFO_PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable SpeedLimitOverlay" "$INFO_PLIST"
+          else
+            /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string SpeedLimitOverlay" "$INFO_PLIST"
+          fi
+
+          /usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$INFO_PLIST"
+
       - name: Package unsigned IPA
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/SpeedLimitOverlay.app"
