@@ -85,10 +85,9 @@ private func waitForPiPReady(
 ) {
     guard attemptsRemaining > 0 else {
         statusMessage =
-            "PiP chưa sẵn sàng sau 5 giây. " +
-            "Layer ready for more data: \(displayLayer.isReadyForMoreMediaData), " +
-            "PiP possible: \(controller.isPictureInPicturePossible), " +
-            "Layer status: \(displayLayer.status.rawValue)"
+            "PiP possible: \(controller.isPictureInPicturePossible)\n" +
+            "Layer status: \(displayLayer.status.rawValue)\n" +
+            "Layer error: \(displayLayer.error?.localizedDescription ?? "Không có")"
 
         stopFrameTimer()
         return
