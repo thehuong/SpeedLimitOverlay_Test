@@ -40,7 +40,10 @@ final class PiPNumberController: NSObject, ObservableObject {
         pipController?.delegate = self
         pipController?.canStartPictureInPictureAutomaticallyFromInline = false
 
-        statusMessage = "Sẵn sàng. Nhấn nút để yêu cầu iOS mở PiP."
+        statusMessage =
+            "PiP supported: \(AVPictureInPictureController.isPictureInPictureSupported())\n" +
+            "Controller created: \(pipController != nil)\n" +
+            "PiP possible: \(pipController?.isPictureInPicturePossible ?? false)"
     }
 
     func startPictureInPicture() {
