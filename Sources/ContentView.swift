@@ -30,10 +30,12 @@ struct ContentView: View {
             .disabled(!pip.isPictureInPictureSupported || pip.isPictureInPictureActive)
 
             Text(pip.statusMessage)
-                .font(.footnote)
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(minHeight: 38)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 60)
 
             VStack(alignment: .leading, spacing: 9) {
                 Text("CÁCH THỬ")
