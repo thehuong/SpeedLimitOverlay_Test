@@ -86,7 +86,7 @@ private func waitForPiPReady(
     guard attemptsRemaining > 0 else {
         statusMessage =
             "PiP chưa sẵn sàng sau 5 giây. " +
-            "Layer ready: \(displayLayer.isReadyForDisplay), " +
+            "Layer ready for more data: \(displayLayer.isReadyForMoreMediaData), " +
             "PiP possible: \(controller.isPictureInPicturePossible), " +
             "Layer status: \(displayLayer.status.rawValue)"
 
@@ -103,8 +103,7 @@ private func waitForPiPReady(
         return
     }
 
-    if displayLayer.isReadyForDisplay &&
-       controller.isPictureInPicturePossible {
+    if controller.isPictureInPicturePossible {
 
         statusMessage = "iOS đã sẵn sàng. Đang mở PiP..."
         controller.startPictureInPicture()
