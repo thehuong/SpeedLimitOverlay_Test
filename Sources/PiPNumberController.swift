@@ -44,40 +44,87 @@ final class PiPNumberController: NSObject, ObservableObject {
     }
 
     func startPictureInPicture() {
-        guard isPictureInPictureSupported else {
-            statusMessage = "Thiết bị không hỗ trợ PiP."
-            return
-        }
-
-        if pipController == nil {
-            prepare()
-        }
-        guard let controller = pipController else { return }
-
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [])
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            statusMessage = "Không bật được phiên phát: \(error.localizedDescription)"
-            return
-        }
-
-        enqueueFrame()
-        startFrameTimer()
-        statusMessage = "Đang chuẩn bị cửa sổ PiP…"
-
-        // Wait briefly for the first sample buffer to reach the display layer.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-            guard let self = self, let controller = self.pipController else { return }
-            if controller.isPictureInPicturePossible {
-                controller.startPictureInPicture()
-                self.statusMessage = "Đang yêu cầu iOS mở PiP…"
-            } else {
-                self.statusMessage = "iOS chưa báo PiP sẵn sàng. Hãy thử lại; nếu vẫn vậy, ghi lại thông báo này."
-                self.stopFrameTimer()
-            }
-        }
+    guard isPictureInPictureSupported else {
+        statusMessage = "Thiết bị không hỗ trợ PiP."
+        return
     }
+
+    if pipController == nil {
+        prepare()
+    }
+
+    guard let controller = pipController else { return }
+
+    do {
+        try AVAudioSession.sharedInstance().setCategory(
+            .playback,
+            mode: .moviePlayback,
+            options: []
+        )
+        try AVAudioSession.sharedInstance().setActive(true)
+    } catch {
+        statusMessage = "Không bật được phiên phát: \(error.localizedDescription)"
+        return
+    }
+
+    frameNumber = 0
+    formatDescription = nil
+    displayLayer.flush()
+
+    enqueueFrame()
+    startFrameTimer()
+
+    statusMessage = "Đang chờ iOS chuẩn bị PiP..."
+
+    waitForPiPReady(controller, attemptsRemaining: 50)
+}
+
+private func waitForPiPReady(
+    _ controller: AVPictureInPictureController,
+    attemptsRemaining: Int
+) {
+    guard attemptsRemaining > 0 else {
+        statusMessage =
+            "PiP chưa sẵn sàng sau 5 giây. " +
+            "Layer ready: \(displayLayer.isReadyForDisplay), " +
+            "PiP possible: \(controller.isPictureInPicturePossible), " +
+            "Layer status: \(displayLayer.status.rawValue)"
+
+        stopFrameTimer()
+        return
+    }
+
+    if displayLayer.status == .failed {
+        statusMessage =
+            "Lỗi hiển thị khung hình: " +
+            "\(displayLayer.error?.localizedDescription ?? "Không rõ")"
+
+        stopFrameTimer()
+        return
+    }
+
+    if displayLayer.isReadyForDisplay &&
+       controller.isPictureInPicturePossible {
+
+        statusMessage = "iOS đã sẵn sàng. Đang mở PiP..."
+        controller.startPictureInPicture()
+        return
+    }
+
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        [weak self, weak controller] in
+
+        guard let self = self,
+              let controller = controller else {
+            return
+        }
+
+        self.waitForPiPReady(
+            controller,
+            attemptsRemaining: attemptsRemaining - 1
+        )
+    }
+}
 
     private func startFrameTimer() {
         stopFrameTimer()
