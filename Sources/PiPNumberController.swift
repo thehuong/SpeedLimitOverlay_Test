@@ -47,28 +47,28 @@ final class PiPNumberController: NSObject, ObservableObject {
     }
 
     func startPictureInPicture() {
-    guard isPictureInPictureSupported else {
-        statusMessage = "Thiết bị không hỗ trợ PiP."
-        return
-    }
+        guard isPictureInPictureSupported else {
+            statusMessage = "Thiết bị không hỗ trợ PiP."
+            return
+        }
 
-    if pipController == nil {
-        prepare()
-    }
+        if pipController == nil {
+            prepare()
+        }
 
-    guard let controller = pipController else { return }
+        guard let controller = pipController else { return }
 
-    do {
-        try AVAudioSession.sharedInstance().setCategory(
-            .playback,
-            mode: .moviePlayback,
-            options: []
-        )
-        try AVAudioSession.sharedInstance().setActive(true)
-    } catch {
-        statusMessage = "Không bật được phiên phát: \(error.localizedDescription)"
-        return
-    }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(
+                .playback,
+                mode: .moviePlayback,
+                options: []
+            )
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            statusMessage = "Không bật được phiên phát: \(error.localizedDescription)"
+            return
+        }
 
     frameNumber = 0
     formatDescription = nil
@@ -142,46 +142,65 @@ private func waitForPiPReady(
     }
 
     private func enqueueFrame() {
-        guard let pixelBuffer = makePixelBuffer() else { return }
+        guard let pixelBuffer = makePixelBuffer() else {
+        statusMessage = "LỖI: Không tạo được PixelBuffer."
+        return
+    }
 
-        if formatDescription == nil {
-            CMVideoFormatDescriptionCreateForImageBuffer(
-                allocator: kCFAllocatorDefault,
-                imageBuffer: pixelBuffer,
-                formatDescriptionOut: &formatDescription
-            )
-        }
-        guard let format = formatDescription else { return }
-
-        var timing = CMSampleTimingInfo(
-            duration: CMTime(value: 1, timescale: 1),
-            presentationTimeStamp: CMTime(value: frameNumber, timescale: 1),
-            decodeTimeStamp: .invalid
-        )
-
-        var sampleBuffer: CMSampleBuffer?
-        let result = CMSampleBufferCreateReadyWithImageBuffer(
+    if formatDescription == nil {
+        let formatResult = CMVideoFormatDescriptionCreateForImageBuffer(
             allocator: kCFAllocatorDefault,
             imageBuffer: pixelBuffer,
-            formatDescription: format,
-            sampleTiming: &timing,
-            sampleBufferOut: &sampleBuffer
+            formatDescriptionOut: &formatDescription
         )
-        guard result == noErr, let sampleBuffer = sampleBuffer else { return }
 
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(
-            sampleBuffer, createIfNecessary: true
-        ) as? NSMutableArray,
-           let attachment = attachments.firstObject as? NSMutableDictionary {
-            attachment[kCMSampleAttachmentKey_DisplayImmediately] = true
+        guard formatResult == noErr else {
+            statusMessage = "LỖI FormatDescription: \(formatResult)"
+            return
         }
-
-        if displayLayer.status == .failed {
-            displayLayer.flush()
-        }
-        displayLayer.enqueue(sampleBuffer)
-        frameNumber += 1
     }
+
+    guard let format = formatDescription else {
+        statusMessage = "LỖI: FormatDescription không tồn tại."
+        return
+    }
+
+    var timing = CMSampleTimingInfo(
+        duration: CMTime(value: 1, timescale: 1),
+        presentationTimeStamp: CMTime(value: frameNumber, timescale: 1),
+        decodeTimeStamp: .invalid
+    )
+
+    var sampleBuffer: CMSampleBuffer?
+
+    let result = CMSampleBufferCreateReadyWithImageBuffer(
+        allocator: kCFAllocatorDefault,
+        imageBuffer: pixelBuffer,
+        formatDescription: format,
+        sampleTiming: &timing,
+        sampleBufferOut: &sampleBuffer
+    )
+
+    guard result == noErr, let sampleBuffer = sampleBuffer else {
+        statusMessage = "LỖI SampleBuffer: \(result)"
+        return
+    }
+
+    if let attachments = CMSampleBufferGetSampleAttachmentsArray(
+        sampleBuffer,
+        createIfNecessary: true
+    ) as? NSMutableArray,
+       let attachment = attachments.firstObject as? NSMutableDictionary {
+        attachment[kCMSampleAttachmentKey_DisplayImmediately] = true
+    }
+
+    if displayLayer.status == .failed {
+        displayLayer.flush()
+    }
+
+    displayLayer.enqueue(sampleBuffer)
+    frameNumber += 1
+}
 
     private func makePixelBuffer() -> CVPixelBuffer? {
         let attributes: [CFString: Any] = [
@@ -194,14 +213,18 @@ private func waitForPiPReady(
         ]
 
         var pixelBuffer: CVPixelBuffer?
-        guard CVPixelBufferCreate(
+        let result = CVPixelBufferCreate(
             kCFAllocatorDefault,
             width,
             height,
             kCVPixelFormatType_32ARGB,
             attributes as CFDictionary,
             &pixelBuffer
-        ) == kCVReturnSuccess, let buffer = pixelBuffer else {
+        )
+
+        guard result == kCVReturnSuccess,
+          let buffer = pixelBuffer else {
+            statusMessage = "LỖI PixelBuffer: \(result)"
             return nil
         }
 
