@@ -17,6 +17,13 @@ final class PiPNumberController: NSObject, ObservableObject {
     private var formatDescription: CMVideoFormatDescription?
     private var frameNumber: Int64 = 0
     private var frameDiagnostic = "Chưa tạo khung hình."
+    private var layerReadyDiagnostic: String {
+        if #available(iOS 17.4, *) {
+            return "\(displayLayer.isReadyForDisplay)"
+        } else {
+            return "Không hỗ trợ trên iOS này"
+        }
+    }
     private let width = 640
     private let height = 360
 
@@ -91,6 +98,7 @@ private func waitForPiPReady(
         statusMessage =
             "PiP possible: \(controller.isPictureInPicturePossible)\n" +
             "Layer status: \(displayLayer.status.rawValue)\n" +
+            "Layer ready for display: \(layerReadyDiagnostic)\n" +
             "Layer accepts data: \(displayLayer.isReadyForMoreMediaData)\n" +
             "Layer status: \(displayLayer.status.rawValue)\n" +
             "Layer error: \(displayLayer.error?.localizedDescription ?? "Không có")\n" +
