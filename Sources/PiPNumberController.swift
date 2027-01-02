@@ -233,7 +233,7 @@ private func waitForPiPReady(
             kCVPixelBufferCGBitmapContextCompatibilityKey: true,
             kCVPixelBufferWidthKey: width,
             kCVPixelBufferHeightKey: height,
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32ARGB,
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
         ]
 
@@ -242,7 +242,7 @@ private func waitForPiPReady(
             kCFAllocatorDefault,
             width,
             height,
-            kCVPixelFormatType_32ARGB,
+            kCVPixelFormatType_32BGRA,
             attributes as CFDictionary,
             &pixelBuffer
         )
@@ -264,7 +264,9 @@ private func waitForPiPReady(
                 bitsPerComponent: 8,
                 bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
                 space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+                bitmapInfo:
+                    CGBitmapInfo.byteOrder32Little.rawValue |
+                    CGImageAlphaInfo.premultipliedFirst.rawValue
               ) else {
             return nil
         }
