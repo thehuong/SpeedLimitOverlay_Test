@@ -87,7 +87,7 @@ struct ContentView: View {
 }
 
 
-private final class SampleBufferPreviewView: UIView {
+final class SampleBufferPreviewView: UIView {
     let displayLayer: AVSampleBufferDisplayLayer
 
     init(displayLayer: AVSampleBufferDisplayLayer) {
