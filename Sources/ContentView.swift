@@ -86,18 +86,41 @@ struct ContentView: View {
     }
 }
 
+
+private final class SampleBufferPreviewView: UIView {
+    let displayLayer: AVSampleBufferDisplayLayer
+
+    init(displayLayer: AVSampleBufferDisplayLayer) {
+        self.displayLayer = displayLayer
+        super.init(frame: .zero)
+
+        backgroundColor = .black
+        displayLayer.videoGravity = .resizeAspect
+        layer.addSublayer(displayLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        displayLayer.frame = bounds
+    }
+}
+
 struct SampleBufferPreview: UIViewRepresentable {
     let displayLayer: AVSampleBufferDisplayLayer
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .black
-        displayLayer.videoGravity = .resizeAspect
-        view.layer.addSublayer(displayLayer)
-        return view
+    func makeUIView(context: Context) -> SampleBufferPreviewView {
+        SampleBufferPreviewView(displayLayer: displayLayer)
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
-        displayLayer.frame = uiView.bounds
+    func updateUIView(
+        _ uiView: SampleBufferPreviewView,
+        context: Context
+    ) {
+        uiView.displayLayer.frame = uiView.bounds
     }
 }
+
