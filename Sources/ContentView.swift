@@ -17,6 +17,29 @@ struct ContentView: View {
                 .frame(height: 170)
                 .clipShape(RoundedRectangle(cornerRadius: 18))
 
+            VStack(spacing: 8) {
+                Text("KIỂM TRA PIXELBUFFER → UIImage")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+
+            if let image = pip.pixelBufferPreview {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 170)
+                    .background(Color.black)
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
+            } else {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color.black)
+                    .frame(height: 170)
+                    .overlay {
+                        Text("Chưa có hình ảnh PixelBuffer")
+                            .foregroundStyle(.white)
+                    }
+            }
+        }
+
             Button {
                 pip.startPictureInPicture()
             } label: {
