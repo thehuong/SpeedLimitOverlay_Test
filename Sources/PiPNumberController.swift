@@ -193,9 +193,20 @@ private func waitForPiPReady(
     if let attachments = CMSampleBufferGetSampleAttachmentsArray(
         sampleBuffer,
         createIfNecessary: true
-    ) as? NSMutableArray,
-       let attachment = attachments.firstObject as? NSMutableDictionary {
-        attachment[kCMSampleAttachmentKey_DisplayImmediately] = true
+    ), CFArrayGetCount(attachments) > 0 {
+
+        let attachment = unsafeBitCast(
+            CFArrayGetValueAtIndex(attachments, 0),
+            to: CFMutableDictionary.self
+        )
+
+        CFDictionarySetValue(
+            attachment,
+            Unmanaged.passUnretained(
+                kCMSampleAttachmentKey_DisplayImmediately
+            ).toOpaque(),
+            Unmanaged.passUnretained(kCFBooleanTrue).toOpaque()
+        )
     }
 
     if displayLayer.status == .failed {
