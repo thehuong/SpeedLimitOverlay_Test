@@ -278,8 +278,8 @@ private func makePixelBuffer() -> CVPixelBuffer? {
         return nil
     }
 
-    context.translateBy(x: CGFloat(width), y: CGFloat(height))
-    context.rotate(by: .pi)
+    context.translateBy(x: CGFloat(width), y: 0)
+    context.scaleBy(x: -1, y: 1)
     context.setFillColor(
         UIColor(red: 0.055, green: 0.09, blue: 0.13, alpha: 1).cgColor
     )
