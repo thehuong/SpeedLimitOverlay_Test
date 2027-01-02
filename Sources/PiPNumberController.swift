@@ -5,10 +5,14 @@ import CoreMedia
 import CoreVideo
 import CoreGraphics
 import UIKit
+import CoreImage
 
 final class PiPNumberController: NSObject, ObservableObject {
     @Published private(set) var isPictureInPictureActive = false
     @Published private(set) var statusMessage = "Đang kiểm tra khả năng PiP…"
+    @Published private(set) var pixelBufferPreview: UIImage?
+
+    private let ciContext = CIContext()
 
     let displayLayer = AVSampleBufferDisplayLayer()
 
@@ -227,85 +231,106 @@ private func waitForPiPReady(
     frameNumber += 1
 }
 
-    private func makePixelBuffer() -> CVPixelBuffer? {
-        let attributes: [CFString: Any] = [
-            kCVPixelBufferCGImageCompatibilityKey: true,
-            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
-            kCVPixelBufferWidthKey: width,
-            kCVPixelBufferHeightKey: height,
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
-        ]
+    
+private func makePixelBuffer() -> CVPixelBuffer? {
+    let attributes: [CFString: Any] = [
+        kCVPixelBufferCGImageCompatibilityKey: true,
+        kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+        kCVPixelBufferWidthKey: width,
+        kCVPixelBufferHeightKey: height,
+        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
+    ]
 
-        var pixelBuffer: CVPixelBuffer?
-        let result = CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            width,
-            height,
-            kCVPixelFormatType_32BGRA,
-            attributes as CFDictionary,
-            &pixelBuffer
-        )
+    var pixelBuffer: CVPixelBuffer?
 
-        guard result == kCVReturnSuccess,
+    let result = CVPixelBufferCreate(
+        kCFAllocatorDefault,
+        width,
+        height,
+        kCVPixelFormatType_32BGRA,
+        attributes as CFDictionary,
+        &pixelBuffer
+    )
+
+    guard result == kCVReturnSuccess,
           let buffer = pixelBuffer else {
-            statusMessage = "LỖI PixelBuffer: \(result)"
-            return nil
-        }
-
-        CVPixelBufferLockBaseAddress(buffer, [])
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-
-        guard let baseAddress = CVPixelBufferGetBaseAddress(buffer),
-              let context = CGContext(
-                data: baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo:
-                    CGBitmapInfo.byteOrder32Little.rawValue |
-                    CGImageAlphaInfo.premultipliedFirst.rawValue
-              ) else {
-            return nil
-        }
-
-        context.setFillColor(UIColor(red: 0.055, green: 0.09, blue: 0.13, alpha: 1).cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-
-        drawCentered(
-            "TỐC ĐỘ TỐI ĐA" as NSString,
-            attributes: [
-                .font: UIFont.systemFont(ofSize: 34, weight: .bold),
-                .foregroundColor: UIColor.white
-            ],
-            y: 42,
-            in: context
-        )
-
-        drawCentered(
-            "50" as NSString,
-            attributes: [
-                .font: UIFont.systemFont(ofSize: 150, weight: .heavy),
-                .foregroundColor: UIColor.systemGreen
-            ],
-            y: 94,
-            in: context
-        )
-
-        drawCentered(
-            "km/h" as NSString,
-            attributes: [
-                .font: UIFont.systemFont(ofSize: 38, weight: .semibold),
-                .foregroundColor: UIColor.white
-            ],
-            y: 265,
-            in: context
-        )
-
-        return buffer
+        frameDiagnostic = "LỖI PixelBuffer: \(result)"
+        return nil
     }
+
+    CVPixelBufferLockBaseAddress(buffer, [])
+
+    guard let baseAddress = CVPixelBufferGetBaseAddress(buffer),
+          let context = CGContext(
+            data: baseAddress,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo:
+                CGBitmapInfo.byteOrder32Little.rawValue |
+                CGImageAlphaInfo.premultipliedFirst.rawValue
+          ) else {
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        frameDiagnostic = "LỖI: Không tạo được CGContext."
+        return nil
+    }
+
+    context.setFillColor(
+        UIColor(red: 0.055, green: 0.09, blue: 0.13, alpha: 1).cgColor
+    )
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+    drawCentered(
+        "TỐC ĐỘ TỐI ĐA" as NSString,
+        attributes: [
+            .font: UIFont.systemFont(ofSize: 34, weight: .bold),
+            .foregroundColor: UIColor.white
+        ],
+        y: 42,
+        in: context
+    )
+
+    drawCentered(
+        "50" as NSString,
+        attributes: [
+            .font: UIFont.systemFont(ofSize: 150, weight: .heavy),
+            .foregroundColor: UIColor.systemGreen
+        ],
+        y: 94,
+        in: context
+    )
+
+    drawCentered(
+        "km/h" as NSString,
+        attributes: [
+            .font: UIFont.systemFont(ofSize: 38, weight: .semibold),
+            .foregroundColor: UIColor.white
+        ],
+        y: 265,
+        in: context
+    )
+
+    CVPixelBufferUnlockBaseAddress(buffer, [])
+
+    // Chuyển trực tiếp PixelBuffer thành UIImage để kiểm tra độc lập.
+    let ciImage = CIImage(cvPixelBuffer: buffer)
+
+    if let cgImage = ciContext.createCGImage(
+        ciImage,
+        from: CGRect(x: 0, y: 0, width: width, height: height)
+    ) {
+        pixelBufferPreview = UIImage(cgImage: cgImage)
+        frameDiagnostic = "Đã tạo UIImage từ PixelBuffer."
+    } else {
+        frameDiagnostic = "LỖI: Không chuyển được PixelBuffer thành UIImage."
+    }
+
+    return buffer
+}
+
 
     private func drawCentered(
         _ text: NSString,
