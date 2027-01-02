@@ -16,6 +16,7 @@ final class PiPNumberController: NSObject, ObservableObject {
     private var timer: DispatchSourceTimer?
     private var formatDescription: CMVideoFormatDescription?
     private var frameNumber: Int64 = 0
+    private var frameDiagnostic = "Chưa tạo khung hình."
     private let width = 640
     private let height = 360
 
@@ -88,9 +89,11 @@ private func waitForPiPReady(
 ) {
     guard attemptsRemaining > 0 else {
         statusMessage =
+            "PiP chưa sẵn sàng sau 5 giây.\n" +
             "PiP possible: \(controller.isPictureInPicturePossible)\n" +
             "Layer status: \(displayLayer.status.rawValue)\n" +
-            "Layer error: \(displayLayer.error?.localizedDescription ?? "Không có")"
+            "Layer error: \(displayLayer.error?.localizedDescription ?? "Không có")\n" +
+            "Frame diagnostic: \(frameDiagnostic)"
 
         stopFrameTimer()
         return
@@ -143,7 +146,7 @@ private func waitForPiPReady(
 
     private func enqueueFrame() {
         guard let pixelBuffer = makePixelBuffer() else {
-        statusMessage = "LỖI: Không tạo được PixelBuffer."
+        frameDiagnostic = "LỖI: Không tạo được PixelBuffer."
         return
     }
 
@@ -155,13 +158,13 @@ private func waitForPiPReady(
         )
 
         guard formatResult == noErr else {
-            statusMessage = "LỖI FormatDescription: \(formatResult)"
+            frameDiagnostic = "LỖI FormatDescription: \(formatResult)"
             return
         }
     }
 
     guard let format = formatDescription else {
-        statusMessage = "LỖI: FormatDescription không tồn tại."
+        frameDiagnostic = "LỖI: FormatDescription không tồn tại."
         return
     }
 
@@ -182,7 +185,7 @@ private func waitForPiPReady(
     )
 
     guard result == noErr, let sampleBuffer = sampleBuffer else {
-        statusMessage = "LỖI SampleBuffer: \(result)"
+        frameDiagnostic = "LỖI SampleBuffer: \(result)"
         return
     }
 
@@ -199,6 +202,8 @@ private func waitForPiPReady(
     }
 
     displayLayer.enqueue(sampleBuffer)
+    frameDiagnostic =
+        "Đã enqueue frame \(frameNumber), layer status: \(displayLayer.status.rawValue)"
     frameNumber += 1
 }
 
